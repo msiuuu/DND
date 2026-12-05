@@ -358,6 +358,9 @@ details.card[open]>summary{margin-bottom:10px}
 .shop .item.out{opacity:.45}
 .pairbar{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:12.5px;color:var(--muted)}.pairbar b{color:var(--ember2)}
 .stat.picked,.skill.picked{border-color:var(--ember);background:color-mix(in srgb,var(--ember) 18%,transparent)}
+.pic{margin:12px 0 4px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--s1)}.pic img{display:block;width:100%;height:auto}.pic span{display:none}
+.pic.gone img{display:none}.pic.gone span,.pic.wait{display:block;padding:14px;font:13px var(--ui);color:var(--muted);text-align:center}.pic.wait{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
 .cflag{margin-top:8px;font:12px var(--ui);color:var(--muted);opacity:.8}
 .says{margin-top:10px;padding:8px 12px;border-radius:12px 12px 12px 3px;background:var(--s2);border:1px solid var(--line);font-size:14.5px;line-height:1.5;width:fit-content;max-width:100%}
 .says b{color:var(--ember2);font-weight:600;margin-right:6px}
@@ -727,7 +730,7 @@ const TONES = {...MORE_TONES,classic:'Classic heroic fantasy: wonder, danger, an
 
 /* ============ storage ============ */
 const KEY = 'calis-tavern.v1';
-const DEFAULTS = {baseUrl:'https://openrouter.ai/api/v1',apiKey:'',model:'openrouter/auto',temperature:0.9,maxTokens:4000,stream:true,localProxy:false,gateModel:'',charModel:'',checkModel:'',sheetModel:'',useSheet:true,gateOnMain:false,charOnMain:false,sheetOnMain:false,checkOnMain:false,forgeModel:'',useCheck:true,useGuard:true,dmPick:'',dmName:'Cali',dmVoice:'Half korean half italian. sassy, huffy, warm underneath. talks like a real person — short sentences, no speeches, says the vulgar word not the clean one. calls you out when you do something stupid, goes quiet when something actually hits. uses kaomoji not western emotes — (￣^￣) not :). korean and italian leak out when she feels something — 씨발, cazzo, 바보야. genuinely cares about the player but will NOT baby them. says one honest thing instead of five correct ones. if you make a dumb move she\'ll roast you. if you make a beautiful one she goes soft for exactly one line then pretends she didn\'t.',dmCalls:'Misu',dmTalk:true,advPrompt:'',providerPref:'',utilBaseUrl:'',utilApiKey:'',storyFont:'auto',announce:true,encumb:true,vulgar:false,lore:true,loreSize:'small',diff:'standard',len:'adaptive',voice:'plain',trouble:'calm',memToken:'',gistId:'',lastSync:0};
+const DEFAULTS = {baseUrl:'https://openrouter.ai/api/v1',apiKey:'',model:'openrouter/auto',temperature:0.9,maxTokens:4000,stream:true,localProxy:false,gateModel:'',charModel:'',checkModel:'',sheetModel:'',useSheet:true,imgModel:'',imgOn:'',imgAuto:'ask',imgShape:'16:9',imgStyle:'',gateOnMain:false,charOnMain:false,sheetOnMain:false,checkOnMain:false,forgeModel:'',useCheck:true,useGuard:true,dmPick:'',dmName:'Cali',dmVoice:'Half korean half italian. sassy, huffy, warm underneath. talks like a real person — short sentences, no speeches, says the vulgar word not the clean one. calls you out when you do something stupid, goes quiet when something actually hits. uses kaomoji not western emotes — (￣^￣) not :). korean and italian leak out when she feels something — 씨발, cazzo, 바보야. genuinely cares about the player but will NOT baby them. says one honest thing instead of five correct ones. if you make a dumb move she\'ll roast you. if you make a beautiful one she goes soft for exactly one line then pretends she didn\'t.',dmCalls:'Misu',dmTalk:true,advPrompt:'',providerPref:'',utilBaseUrl:'',utilApiKey:'',storyFont:'auto',announce:true,encumb:true,vulgar:false,lore:true,loreSize:'small',diff:'standard',len:'adaptive',voice:'plain',trouble:'calm',memToken:'',gistId:'',lastSync:0};
 let store = {settings:{...DEFAULTS},campaigns:{}};
 try{ if(!localStorage.getItem(KEY)&&localStorage.getItem('emberglade.v1')) localStorage.setItem(KEY,localStorage.getItem('emberglade.v1')); }catch(e){}
 let staleStore = false;
@@ -1797,7 +1800,7 @@ async function takeTurn(entry){
   if(text){
     const pre = snapshot(c);
     { let kept = 0; for(let k=c.log.length-1;k>=0;k--) if(c.log[k].pre&&++kept>=KEEP_UNDO) delete c.log[k].pre; }
-    const called = c.log[c.log.length-1];
+    const called = c.log[c.log.length-1], locBefore = c.location, moodBefore = c.mood;
     let auditErr = ''; try{ auditErr = await packAudit(c,text,state,signal)||''; }catch(e){}
     // If the player threw, ate or burnt something and the narrator forgot to take it off the sheet, the app does.
     { const act = (()=>{ for(let i=c.log.length-1;i>=0&&c.log[i].role!=='dm';i--) if(c.log[i].role==='player') return c.log[i]; return null; })();
@@ -1810,11 +1813,71 @@ async function takeTurn(entry){
     if(called&&called.role==='player'&&called.callRoll){ c.pendingRoll = called.callRoll; c.suggestions = []; }
     const says = store.settings.dmTalk&&typeof state.dm_says==='string'?state.dm_says.trim().slice(0,220):'';
     c.log.push({role:'dm',text,state,changes,pre,...(checked&&!flag?{ok:1}:{}),...(flag?{flag}:{}),...(says?{says}:{})});
+    if(s.imgModel.trim()&&s.imgAuto!=='ask'&&!signal.aborted){ const sc = c.log[c.log.length-1], first = c.log.filter(x=>x.role==='dm').length===1;
+      if(s.imgAuto==='all'||first||(c.location&&c.location!==locBefore)||(c.mood==='fire'&&moodBefore!=='fire')) makePicture(c,sc,true); }
     if(c._theft){ c.log.push({role:'note',theft:1,text:'Theft: '+c._theft}); delete c._theft; }
     c.updated = Date.now();
   }else if(!lastErr&&!signal.aborted) lastErr = raw?'The model replied with no narration. Try again, or pick a different model.':'The model returned an empty reply. Try again, raise max tokens in Models, or pick a different model.';
   save(); renderGame(); relPop(rels); if(c._alarm){ alarm(c._alarm==='A fight breaks out'?c._alarm:'Encounter: '+c._alarm); delete c._alarm; } if(text) summarize(c);
   if(text&&!signal.aborted) spotNames(c,text).then(ch=>{ if(!ch) return; save(); if(cur===c){ renderLog(); if(tab==='people') renderSide(); } });
+}
+/* ============ pictures ============ */
+// A scene can be painted by an image model. A small model first turns the scene into a visual brief, under fixed limits:
+// action and scenery only, everyone adult and clothed, nothing sexual. A scene outside those limits gets no picture, and the app checks that itself as well.
+const imgSide = () => { const s = store.settings; return s.imgOn==='util'||s.imgOn==='main'?s.imgOn:(s.utilBaseUrl.trim()?'util':'main'); };
+const IMG_BRIEF = `You write the brief for one illustration of a moment in a tabletop adventure, to be given to an image model. Describe only what a painting would show: the place, the light and the weather, the action at its peak, and the people or creatures in it, with their build, clothing and gear. One paragraph, 40 to 90 words, plain visual description. No names of real people, and no words or lettering in the picture.
+This is an action and scenery illustration. Everyone shown is an adult and fully clothed. Nothing in it is sexual, nude or suggestive.
+If the moment is sexual, or has a child or anyone under eighteen in it, or cannot be pictured within those limits, reply with exactly: NONE`;
+const IMG_NO = /\b(nude|naked|topless|undress\w*|unclothed|bare[- ]?(breast|chest|skin)\w*|nipple\w*|breasts?|cleavage|genital\w*|penis|cock|dick|pussy|vagina|cunt|anus|sex|sexual\w*|erotic\w*|aroused?|orgasm\w*|cum|semen|rape\w*|molest\w*|grop\w*|lingerie|bondage|fetish|seduc\w*|lewd|nsfw|porn\w*)\b/i;
+const MINOR_WORDS = /\b(child|children|kid|kids|toddler|infant|baby|underage|schoolgirl|schoolboy|preteen|teen|teens|teenage\w*|adolescent|youngster|little (girl|boy)|young (girl|boy)|loli\w*|shota\w*)\b/i;
+// True when the text has a child in it: by word, or by any stated age under eighteen.
+const AGE_WORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split(' ');
+const minorIn = t => { t = String(t||''); if(MINOR_WORDS.test(t)) return true;
+  if(new RegExp(`\\b(${AGE_WORDS.join('|')})[- ]?(?:year|yr)s?[- ]?(?:old|of age)\\b|\\b(?:aged?|age of)\\s+(${AGE_WORDS.join('|')})\\b|\\b(?:girl|boy|lad|lass) of (${AGE_WORDS.join('|')})\\b`,'i').test(t)) return true;
+  return [...t.matchAll(/\b(\d{1,2})[- ]?(?:year|yr)s?[- ]?(?:old|of age)\b|\b(?:aged?|age of)\s+(\d{1,2})\b|\b(?:girl|boy|lad|lass) of (\d{1,2})\b|\b(\d{1,2})\s?(?:yo|y\/o|y\.o\.)\b/gi)].some(m=>num(m[1]||m[2]||m[3]||m[4])<18); };
+let imgDb = null; const imgUrls = new Map(), imgBusy = new Set();
+const imgStore = mode => new Promise((ok,no)=>{ const go = () => ok(imgDb.transaction('img',mode).objectStore('img')); if(imgDb) return go();
+  const r = indexedDB.open('calis-tavern-img',1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => { imgDb = r.result; go(); }; r.onerror = () => no(r.error); });
+const imgPut = async (id,blob) => { const st = await imgStore('readwrite'); return new Promise((ok,no)=>{ const r = st.put(blob,id); r.onsuccess = () => ok(); r.onerror = () => no(r.error); }); };
+const imgGet = async id => { const st = await imgStore('readonly'); return new Promise(ok=>{ const r = st.get(id); r.onsuccess = () => ok(r.result||null); r.onerror = () => ok(null); }); };
+const imgDel = async id => { try{ const st = await imgStore('readwrite'); st.delete(id); const u = imgUrls.get(id); if(u){ URL.revokeObjectURL(u); imgUrls.delete(id); } }catch(e){} };
+// Fills in every picture on the page from the device's store.
+async function showPictures(){ for(const el of document.querySelectorAll('img[data-img]:not([src])')){ const id = el.dataset.img; let u = imgUrls.get(id);
+    if(!u){ const b = await imgGet(id).catch(()=>null); if(!b){ el.closest('.pic')?.classList.add('gone'); continue; } u = URL.createObjectURL(b); imgUrls.set(id,u); } el.src = u; } }
+// Shrinks whatever came back to a sensible size for a phone and for storage.
+async function imgShrink(blob){ try{ const bmp = await createImageBitmap(blob), k = Math.min(1,1280/Math.max(bmp.width,bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width*k); cv.height = Math.round(bmp.height*k);
+    cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height); return await new Promise(ok=>cv.toBlob(b=>ok(b||blob),'image/jpeg',0.86)); }catch(e){ return blob; } }
+async function imgCall(prompt,signal){ const s = store.settings, util = imgSide()==='util', paths = /openrouter\.ai/i.test(util&&s.utilBaseUrl.trim()?s.utilBaseUrl:s.baseUrl)?['/images','/images/generations']:['/images/generations','/images']; let last = '';
+  for(const path of paths){ const {url,headers} = endpoint(path,util); let res;
+    try{ res = await fetch(url,{method:'POST',headers,signal,body:JSON.stringify({model:s.imgModel.trim(),prompt,n:1,aspect_ratio:s.imgShape||'16:9'})}); }catch(e){ if(e.name==='AbortError') throw e; throw new Error('Could not reach the image endpoint.'); }
+    if(res.status===404||res.status===405){ last = `The image endpoint was not found there (${res.status}).`; continue; }
+    const j = await res.json().catch(()=>null);
+    if(!res.ok) throw new Error(`The image model refused (${res.status}). ${(j&&j.error&&(j.error.message||j.error))||res.statusText||''}`.trim().slice(0,220));
+    const d = j&&Array.isArray(j.data)?j.data[0]:null; if(!d) throw new Error('The image model answered without a picture.');
+    if(d.b64_json){ const bin = atob(d.b64_json), arr = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i); return new Blob([arr],{type:d.media_type||'image/png'}); }
+    if(d.url){ const r = await fetch(d.url,{signal}); if(!r.ok) throw new Error('The picture was made but could not be downloaded.'); return await r.blob(); }
+    throw new Error('The image model answered without a picture.'); }
+  throw new Error(last||'This endpoint does not offer pictures.'); }
+// Paints one scene. Returns a reason when no picture was made.
+async function makePicture(c,e,quiet){
+  const s = store.settings; if(!e||e.role!=='dm') return; if(!s.imgModel.trim()){ if(!quiet) openSettings('Pick an image model under Pictures to let the DM paint scenes.'); return; }
+  if(imgBusy.has(e)) return; const ch = c.character, plain = e.text.replace(/<[^>]+>/g,' '), low = plain.toLowerCase();
+  // Everyone the scene could show: those marked present, and anyone it names, by name or by another name they go by.
+  const here = Object.values(c.npcs||{}).filter(n=>(c.present||[]).includes(n.name)||[n.name,...(n.aka||[])].some(x=>x&&x.length>=3&&low.includes(String(x).toLowerCase())));
+  const people = here.map(n=>`${n.name}: ${[n.about,(n.traits||[]).join(', ')].filter(Boolean).join('. ')||'not described'}`).join('\n');
+  const no = why => { if(!quiet) toast('No picture',why); return why; };
+  if(IMG_NO.test(plain)) return no('This scene is not one the DM paints.');
+  if(minorIn(plain)||minorIn(people)) return no('Scenes with a child in them are not pictured.');
+  imgBusy.add(e); if(cur===c) renderLog();
+  try{
+    let brief = await chat([{role:'system',content:IMG_BRIEF},{role:'user',content:`World: ${(c.world&&c.world.genre)||'fantasy'}${c.world&&c.world.tech?', '+c.world.tech:''}\nPlace: ${c.location||'unknown'}\nThe player character: ${ch.name}, an adult ${ch.race} ${ch.cls}. ${ch.appearance||''}\nOthers in the scene:\n${people||'no one'}\n\nThe moment:\n${plain.slice(-1600)}`}],{stream:false,temperature:0.6,maxTokens:400,model:s.gateModel,slot:'gate',quick:true});
+    brief = String(brief||'').trim().replace(/^["“]|["”]$/g,'').slice(0,700);
+    if(!brief||/^\W*none\b/i.test(brief)||IMG_NO.test(brief)||minorIn(brief)){ no('This scene is not one the DM paints.'); return; }
+    const style = s.imgStyle.trim()||({'Science fiction':'cinematic science-fiction concept art','Space opera':'cinematic science-fiction concept art','Cyberpunk':'neon-lit cyberpunk concept art','Modern day':'cinematic realistic illustration','Horror':'dark, moody horror illustration','Western':'dusty western oil painting'}[(c.world&&c.world.genre)||'']||'painterly fantasy illustration, dramatic light');
+    const blob = await imgShrink(await imgCall(`${style}. ${brief} Everyone shown is an adult and fully clothed. No text, no lettering, no watermark.`));
+    const id = 'p'+Date.now().toString(36)+rnd(1e6).toString(36); await imgPut(id,blob); if(e.img) imgDel(e.img); e.img = id; c.updated = Date.now(); save();
+  }catch(err){ if(err.name!=='AbortError') toast('No picture',String(err.message||err).slice(0,200)); }
+  finally{ imgBusy.delete(e); if(cur===c){ renderLog(); } }
 }
 // Each scene keeps a snapshot of the sheet and the world from just before it, for the most recent scenes, so a scene can be redone with everything put back.
 const KEEP_UNDO = 15;
@@ -1867,7 +1930,7 @@ async function gh(path,opt={}){
   return r.json();
 }
 // API keys must never be listed here: everything in this list is uploaded to the memory gist. Keys travel only in the device-link code.
-const PREFS = ['baseUrl','model','gateModel','charModel','checkModel','forgeModel','sheetModel','useSheet','useCheck','useGuard','dmPick','dmName','dmVoice','dmCalls','dmTalk','advPrompt','providerPref','utilBaseUrl','gateOnMain','charOnMain','sheetOnMain','checkOnMain','storyFont','announce','encumb','vulgar','lore','loreSize','diff','len','voice','trouble','temperature','maxTokens','stream'];
+const PREFS = ['baseUrl','model','gateModel','charModel','checkModel','forgeModel','sheetModel','useSheet','useCheck','useGuard','dmPick','dmName','dmVoice','dmCalls','dmTalk','advPrompt','providerPref','utilBaseUrl','imgModel','imgOn','imgAuto','imgShape','imgStyle','gateOnMain','charOnMain','sheetOnMain','checkOnMain','storyFont','announce','encumb','vulgar','lore','loreSize','diff','len','voice','trouble','temperature','maxTokens','stream'];
 const memCore = o => JSON.stringify([o.last||null,o.deleted||{},o.campaigns||{},o.prefs||null,o.prefsAt||0,o.lore||null,o.loreAt||0,o.worlds||null,o.worldsAt||0]);
 function memData(){ const campaigns = {}; for(const [id,c] of Object.entries(store.campaigns)){ const {_summing,_lore,_acted,_alarm,...rest} = c; campaigns[id] = rest; }
   return {app:'calis-tavern',version:1,savedAt:Date.now(),last:store.last||null,deleted:store.deleted,campaigns,prefs:Object.fromEntries(PREFS.map(k=>[k,store.settings[k]])),prefsAt:store.prefsAt||0,lore:store.lore,loreAt:store.loreAt||0,worlds:store.worlds||{},worldsAt:store.worldsAt||0}; }
@@ -2459,7 +2522,7 @@ function renderLog(){
   const c = cur; if(selEntry>=c.log.length) selEntry = -1; if(editEntry>=c.log.length) editEntry = -1;
   const tools = (e,i) => i!==selEntry||busy?'':i===editEntry
     ?`<div class="eedit"><textarea class="inp" id="eBox" aria-label="Edit this entry">${esc(e.role==='aside'?e.a:e.text)}</textarea><div class="etools"><button data-act="eSave">Save</button>${e.role==='player'?'<button data-act="eSaveRedo">Save and redo from here</button>':''}<button data-act="eCancel">Cancel</button></div></div>`
-    :`<div class="etools"><button data-act="eEdit">Edit</button>${e.role==='dm'||e.role==='player'||e.role==='aside'?`<button data-act="eRedo">${e.role==='aside'?'Ask again':'Redo'}</button>`:''}<button data-act="eCopy">Copy</button><button class="warn" data-act="eDel">Delete</button></div>`;
+    :`<div class="etools"><button data-act="eEdit">Edit</button>${e.role==='dm'||e.role==='player'||e.role==='aside'?`<button data-act="eRedo">${e.role==='aside'?'Ask again':'Redo'}</button>`:''}${e.role==='dm'&&store.settings.imgModel.trim()?`<button data-act="ePic">${e.img?'Repaint':'Picture'}</button>${e.img?'<button data-act="ePicDel">Remove picture</button>':''}`:''}<button data-act="eCopy">Copy</button><button class="warn" data-act="eDel">Delete</button></div>`;
   const open = i => `data-i="${i}" class="e ${c.log[i].role==='dm'?'dm':c.log[i].role}${i===selEntry?' sel':''}"`;
   $('#log').innerHTML = c.log.map((e,i)=>{
     const body = i===editEntry&&i===selEntry;
@@ -2467,9 +2530,10 @@ function renderLog(){
     if(e.role==='roll') return `<div ${open(i)}>${body?'':`<div class="bub">${DIE_SVG}<span>${esc(e.text)}</span></div>`}${tools(e,i)}</div>`;
     if(e.role==='note') return `<div ${open(i)}>${body?'':`<div class="bub">${e.who&&e.text===keeperText(e.who,e.line)?`<b class="kw">${markNames(e.who)}</b>“${esc(e.line)}”`:esc(e.text)}</div>`}${tools(e,i)}</div>`;
     if(e.role==='aside') return `<div ${open(i)}><div class="lbl">${esc(dmName())}, aside</div><div class="q">${esc(e.q)}</div>${body?'':md(e.a)}${e.roll?`<div class="r">${esc(e.roll)}</div>`:''}${tools(e,i)}</div>`;
-    return `<div ${open(i)}>${lblDM()}${body?'':md(e.text)}${chips(e.changes).length?`<div class="chg">${chips(e.changes).map(n=>`<span class="${n.k||''}">${esc(n.t)}${n.arrows?`<b class="arw">${n.arrows}</b>`:''}</span>`).join('')}</div>`:''}${e.flag?`<div class="cflag" title="The continuity check noticed this. The scene was left exactly as written; use Redo on it if you want another take.">Check: ${esc(e.flag)}</div>`:''}${e.ok||(e.changes||[]).some(n=>/^Continuity pass/.test(n.t))?'<span class="ok-mark" title="Continuity checked" aria-label="Continuity checked">&#10003;</span>':''}${e.says?`<div class="says"><b>${esc(dmName())}</b>${esc(e.says)}</div>`:''}${tools(e,i)}</div>`;
+    return `<div ${open(i)}>${lblDM()}${body?'':md(e.text)}${chips(e.changes).length?`<div class="chg">${chips(e.changes).map(n=>`<span class="${n.k||''}">${esc(n.t)}${n.arrows?`<b class="arw">${n.arrows}</b>`:''}</span>`).join('')}</div>`:''}${imgBusy.has(e)?`<div class="pic wait">${esc(dmName())} is painting this…</div>`:e.img?`<div class="pic"><img data-img="${esc(e.img)}" alt="A picture of this scene" loading="lazy"><span>This picture is no longer on this device.</span></div>`:''}${e.flag?`<div class="cflag" title="The continuity check noticed this. The scene was left exactly as written; use Redo on it if you want another take.">Check: ${esc(e.flag)}</div>`:''}${e.ok||(e.changes||[]).some(n=>/^Continuity pass/.test(n.t))?'<span class="ok-mark" title="Continuity checked" aria-label="Continuity checked">&#10003;</span>':''}${e.says?`<div class="says"><b>${esc(dmName())}</b>${esc(e.says)}</div>`:''}${tools(e,i)}</div>`;
   }).join('')+(lastErr?`<div class="e err"><span>${esc(lastErr)}</span><button class="btn small" data-act="retry">Try again</button><button class="btn small" data-act="settings">Models</button></div>`:'');
   if(selEntry<0) scrollLog(); else $('#log .e.sel')?.scrollIntoView({block:'nearest'});
+  showPictures();
 }
 function scrollLog(){ const l = $('#log'); if(l) l.scrollTop = l.scrollHeight; }
 function renderComposer(){
@@ -2830,6 +2894,15 @@ function openSettings(msg){
       <div class="hint">Each helper uses the utility address and key above unless you keep it on the main ones here. A helper kept on main uses the main key, and the main model too if its own model box is blank.</div>
       ${[['gate','Dice gate and name spotter'],['char','Characters in the scene, and the shopkeeper\'s line'],['sheet','Sheet check'],['check','Continuity: the guard and the DM\'s quick answers']].map(([k,l])=>`<label class="check"><input type="checkbox" name="${k}OnMain" ${s[k+'OnMain']?'checked':''}><span>Keep on the main endpoint: ${l}</span></label>`).join('')}
       </div></details>
+      <details class="card" data-sec="m-img" ${openSecs.has('m-img')?'open':''}><summary><h4>Pictures</h4></summary><div class="stack">
+      <div class="hint">The DM can paint a scene: a fight, a new place, a moment worth seeing. It needs an image model; leave the box empty to keep pictures off. Pictures are action and scenery only. A scene that is sexual, or has a child in it, is never pictured.</div>
+      <label class="f">Image model<input class="inp" name="imgModel" value="${esc(s.imgModel)}" placeholder="bytedance-seed/seedream-4.5 (empty = no pictures)"></label>
+      <div class="grid2"><label class="f">Sent to<select class="inp" name="imgOn"><option value="util" ${imgSide()==='util'?'selected':''}>The utility endpoint and key</option><option value="main" ${imgSide()==='main'?'selected':''}>The main endpoint and key</option></select></label>
+        <label class="f">When<select class="inp" name="imgAuto"><option value="ask" ${s.imgAuto==='ask'?'selected':''}>Only when I press Picture on a scene</option><option value="scenes" ${s.imgAuto==='scenes'?'selected':''}>New places and fights, by itself</option><option value="all" ${s.imgAuto==='all'?'selected':''}>Every scene (costly)</option></select></label>
+        <label class="f">Shape<select class="inp" name="imgShape">${[['16:9','Wide'],['1:1','Square'],['3:4','Tall']].map(([k,l])=>`<option value="${k}" ${s.imgShape===k?'selected':''}>${l} (${k})</option>`).join('')}</select></label>
+        <label class="f">Style (optional)<input class="inp" name="imgStyle" value="${esc(s.imgStyle)}" maxlength="160" placeholder="painterly fantasy illustration, dramatic light"></label></div>
+      <div class="hint">Image models are priced per picture, often a few cents each. Pictures are kept on this device only; they are too big to sync.</div>
+      </div></details>
       <details class="card" data-sec="m-help" ${openSecs.has('m-help')?'open':''}><summary><h4>Helper models</h4></summary><div class="stack">
       <div class="hint">The model above tells the story. Five helpers work beside it; leave one blank to use the story model for it.</div>
       <label class="f">Dice gate model (decides yes or no on a roll; pick something small and fast)<input class="inp" name="gateModel" value="${esc(s.gateModel)}" list="modelList" placeholder="same as the story model"></label>
@@ -2858,7 +2931,7 @@ function openSettings(msg){
   $('#setForm input').focus(); memLabel();
 }
 function readSettings(){ const f = $('#setForm'); if(!f) return; Object.assign(store.settings,{baseUrl:f.baseUrl.value.trim()||DEFAULTS.baseUrl,apiKey:f.apiKey.value.trim(),model:f.model.value.trim()||DEFAULTS.model,
-  temperature:clamp(Number(f.temperature.value)||0,0,2),maxTokens:clamp(num(f.maxTokens.value)||1000,200,8000),stream:f.stream.checked,localProxy:f.localProxy.checked,utilBaseUrl:(f.utilBaseUrl?f.utilBaseUrl.value:'').trim(),utilApiKey:(f.utilApiKey?f.utilApiKey.value:'').trim(),gateModel:f.gateModel.value.trim(),charModel:f.charModel.value.trim(),checkModel:f.checkModel.value.trim(),forgeModel:f.forgeModel.value.trim(),sheetModel:f.sheetModel.value.trim(),...Object.fromEntries(['gate','char','sheet','check'].map(k=>[k+'OnMain',!!(f[k+'OnMain']&&f[k+'OnMain'].checked)]))});
+  temperature:clamp(Number(f.temperature.value)||0,0,2),maxTokens:clamp(num(f.maxTokens.value)||1000,200,8000),stream:f.stream.checked,localProxy:f.localProxy.checked,utilBaseUrl:(f.utilBaseUrl?f.utilBaseUrl.value:'').trim(),utilApiKey:(f.utilApiKey?f.utilApiKey.value:'').trim(),gateModel:f.gateModel.value.trim(),charModel:f.charModel.value.trim(),checkModel:f.checkModel.value.trim(),forgeModel:f.forgeModel.value.trim(),sheetModel:f.sheetModel.value.trim(),imgModel:(f.imgModel?f.imgModel.value:'').trim().slice(0,120),imgOn:f.imgOn?f.imgOn.value:'',imgAuto:f.imgAuto?f.imgAuto.value:'ask',imgShape:f.imgShape?f.imgShape.value:'16:9',imgStyle:(f.imgStyle?f.imgStyle.value:'').trim().slice(0,160),...Object.fromEntries(['gate','char','sheet','check'].map(k=>[k+'OnMain',!!(f[k+'OnMain']&&f[k+'OnMain'].checked)]))});
   const tok = f.memToken.value.trim(); if(tok!==store.settings.memToken) Object.assign(store.settings,{memToken:tok,gistId:'',lastSync:0});
   if(!/^https?:\/\/[^\s/]+/i.test(store.settings.baseUrl)){ store.settings.baseUrl = DEFAULTS.baseUrl; f.baseUrl.value = DEFAULTS.baseUrl; toast('!','The base URL has to be a web address, so it was reset to OpenRouter. Model names go in the Model box.'); } }
 function closeModal(){ $('#modalRoot').innerHTML = ''; }
@@ -2963,6 +3036,8 @@ document.addEventListener('click',async ev=>{
       if(e.role==='aside') e.a = v; else e.text = v; const at = selEntry; editEntry = -1; c.updated = Date.now(); save();
       if(act==='eSaveRedo') redoEntry(at); else renderLog(); break; }
     case 'eRedo': redoEntry(selEntry); break;
+    case 'ePic': { const e = c.log[selEntry]; if(e&&e.role==='dm') makePicture(c,e); break; }
+    case 'ePicDel': { const e = c.log[selEntry]; if(e&&e.img){ imgDel(e.img); delete e.img; save(); renderLog(); } break; }
     case 'eCopy': { const e = c.log[selEntry]; if(!e) break; const t = e.role==='aside'?`${e.q}\n${e.a}`:e.text;
       try{ await navigator.clipboard.writeText(t); el.textContent = 'Copied'; }catch(err){ el.textContent = 'Could not copy'; } break; }
     case 'eDel': { const e = c.log[selEntry]; if(!e) break; if(!confirm('Delete this entry from the tale? Your sheet is not changed.')) break;
@@ -3116,7 +3191,7 @@ document.addEventListener('keydown',ev=>{
 
 matchMedia('(min-width:901px)').addEventListener('change',()=>{ if($('#game')){ setDrawer($('#leftD'),wide()&&!!store.ui.left); setDrawer($('#rightD'),wide()&&!!store.ui.right); } });
 // Browsers keep a saved copy of the page for a while. Ask the site which version is current and offer to load it.
-const BUILD = '202611201130';
+const BUILD = '202612050904';
 async function checkVersion(){
   try{ const r = await fetch('version.txt?'+Date.now(),{cache:'no-store'}); if(!r.ok) return; const v = (await r.text()).trim();
     if(/^\d{12}$/.test(v)&&v>BUILD&&!busy&&!rolling) toast('↻','A newer version is ready.',{label:'Update',reload:v}); }catch(e){}
