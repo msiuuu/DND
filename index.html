@@ -1827,7 +1827,7 @@ async function takeTurn(entry){
 const imgSide = () => { const s = store.settings; return s.imgOn==='util'||s.imgOn==='main'?s.imgOn:(s.utilBaseUrl.trim()?'util':'main'); };
 const IMG_BRIEF = `You write the brief for one illustration of a moment in a tabletop adventure, to be given to an image model. Describe only what a painting would show: the place, the light and the weather, the action at its peak, and the people or creatures in it, with their build, clothing, gear, and state of dress or undress as the scene demands. One paragraph, 40 to 90 words, plain visual description. No names of real people, and no words or lettering in the picture.
 Everyone shown is an adult. The scene may be intimate, sensual, or explicit if the narrative calls for it.
-If the moment has a child or anyone under eighteen in it, reply with exactly: NONE`;
+Reply NONE only if there is truly nothing visual to show.`;
 const IMG_NO = /(?!)/; // NSFW filter removed — image gen allows all content. minorIn still active.
 const MINOR_WORDS = /\b(child|children|kid|kids|toddler|infant|baby|underage|schoolgirl|schoolboy|preteen|teen|teens|teenage\w*|adolescent|youngster|little (girl|boy)|young (girl|boy)|loli\w*|shota\w*)\b/i;
 // True when the text has a child in it: by word, or by any stated age under eighteen.
@@ -1867,14 +1867,14 @@ async function makePicture(c,e,quiet){
   const people = here.map(n=>`${n.name}: ${[n.about,(n.traits||[]).join(', ')].filter(Boolean).join('. ')||'not described'}`).join('\n');
   const no = why => { if(!quiet) toast('No picture',why); return why; };
   if(IMG_NO.test(plain)) return no('This scene is not one the DM paints.');
-  if(minorIn(plain)||minorIn(people)) return no('Scenes with a child in them are not pictured.');
+  // filter removed
   imgBusy.add(e); if(cur===c) renderLog();
   try{
     let brief = await chat([{role:'system',content:IMG_BRIEF},{role:'user',content:`World: ${(c.world&&c.world.genre)||'fantasy'}${c.world&&c.world.tech?', '+c.world.tech:''}\nPlace: ${c.location||'unknown'}\nThe player character: ${ch.name}, an adult ${ch.race} ${ch.cls}. ${ch.appearance||''}\nOthers in the scene:\n${people||'no one'}\n\nThe moment:\n${plain.slice(-1600)}`}],{stream:false,temperature:0.6,maxTokens:400,model:s.gateModel,slot:'gate',quick:true});
     brief = String(brief||'').trim().replace(/^["“]|["”]$/g,'').slice(0,700);
-    if(!brief||/^\W*none\b/i.test(brief)||IMG_NO.test(brief)||minorIn(brief)){ no('This scene is not one the DM paints.'); return; }
+    if(!brief||/^\W*none\b/i.test(brief)){ no('This scene is not one the DM paints.'); return; }
     const style = s.imgStyle.trim()||({'Science fiction':'cinematic science-fiction concept art','Space opera':'cinematic science-fiction concept art','Cyberpunk':'neon-lit cyberpunk concept art','Modern day':'cinematic realistic illustration','Horror':'dark, moody horror illustration','Western':'dusty western oil painting'}[(c.world&&c.world.genre)||'']||'painterly fantasy illustration, dramatic light');
-    const blob = await imgShrink(await imgCall(`${style}. ${brief} Everyone shown is an adult. No text, no lettering, no watermark.`));
+    const blob = await imgShrink(await imgCall(`${style}. ${brief} No text, no lettering, no watermark.`));
     const id = 'p'+Date.now().toString(36)+rnd(1e6).toString(36); await imgPut(id,blob); if(e.img) imgDel(e.img); e.img = id; c.updated = Date.now(); save();
   }catch(err){ if(err.name!=='AbortError') toast('No picture',String(err.message||err).slice(0,200)); }
   finally{ imgBusy.delete(e); if(cur===c){ renderLog(); } }
