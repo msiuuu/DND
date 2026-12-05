@@ -1879,6 +1879,18 @@ async function makePicture(c,e,quiet){
   }catch(err){ if(err.name!=='AbortError') toast('No picture',String(err.message||err).slice(0,200)); }
   finally{ imgBusy.delete(e); if(cur===c){ renderLog(); } }
 }
+async function customPic(prompt){
+  const s = store.settings, c = cur;
+  if(!s.imgModel.trim()){ openSettings("Pick an image model under Pictures first."); return; }
+  toast("Painting...","Generating from your prompt.");
+  try{
+    const style = s.imgStyle.trim()||"painterly fantasy illustration, dramatic light";
+    const blob = await imgShrink(await imgCall(style+". "+prompt+" No text, no lettering, no watermark."));
+    const id = "p"+Date.now().toString(36)+(Math.random()*1e6|0).toString(36); await imgPut(id,blob);
+    const e = {role:"dm",text:"<i>[Picture: "+prompt.slice(0,120)+"]</i>",img:id,ts:Date.now()};
+    c.log.push(e); c.updated = Date.now(); save(); renderLog(); showPictures();
+  }catch(err){ toast("No picture",String(err.message||err).slice(0,200)); }
+}
 // Each scene keeps a snapshot of the sheet and the world from just before it, for the most recent scenes, so a scene can be redone with everything put back.
 const KEEP_UNDO = 15;
 // The player changed something by hand in Settings or the item editor. Write that into the saved snapshots too, so redoing a scene does not undo the edit.
@@ -3133,7 +3145,7 @@ document.addEventListener('click',async ev=>{
 });
 document.addEventListener('submit',ev=>{
   ev.preventDefault(); const f = ev.target;
-  if(f.id==='sendForm'){ const t = $('#say').value.trim(); if(t&&!busy){ $('#say').value = ''; if(cur&&cur.inDm) dmSay(t); else playerAct(t); } }
+  if(f.id==='sendForm'){ const t = $('#say').value.trim(); if(t&&!busy){ $('#say').value = ''; if(/^\/pic\s+/i.test(t)){ const prompt = t.replace(/^\/pic\s+/i,'').trim(); if(prompt) customPic(prompt); } else if(/^\/pic\s+/i.test(t)){ const prompt = t.replace(/^\/pic\s+/i,'').trim(); if(prompt) customPic(prompt); } else if(cur&&cur.inDm) dmSay(t); else playerAct(t); } }
   else if(f.id==='itemForm'){ if(f.name.value.trim()) saveItem(f); }
   else if(f.id==='gsForm'){ saveGame(); closeModal(); }
   else if(f.id==='worldWiz'){ const d = wdraft; if(!d||wforging) return;
