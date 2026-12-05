@@ -1825,10 +1825,10 @@ async function takeTurn(entry){
 // A scene can be painted by an image model. A small model first turns the scene into a visual brief, under fixed limits:
 // action and scenery only, everyone adult and clothed, nothing sexual. A scene outside those limits gets no picture, and the app checks that itself as well.
 const imgSide = () => { const s = store.settings; return s.imgOn==='util'||s.imgOn==='main'?s.imgOn:(s.utilBaseUrl.trim()?'util':'main'); };
-const IMG_BRIEF = `You write the brief for one illustration of a moment in a tabletop adventure, to be given to an image model. Describe only what a painting would show: the place, the light and the weather, the action at its peak, and the people or creatures in it, with their build, clothing and gear. One paragraph, 40 to 90 words, plain visual description. No names of real people, and no words or lettering in the picture.
-This is an action and scenery illustration. Everyone shown is an adult and fully clothed. Nothing in it is sexual, nude or suggestive.
-If the moment is sexual, or has a child or anyone under eighteen in it, or cannot be pictured within those limits, reply with exactly: NONE`;
-const IMG_NO = /\b(nude|naked|topless|undress\w*|unclothed|bare[- ]?(breast|chest|skin)\w*|nipple\w*|breasts?|cleavage|genital\w*|penis|cock|dick|pussy|vagina|cunt|anus|sex|sexual\w*|erotic\w*|aroused?|orgasm\w*|cum|semen|rape\w*|molest\w*|grop\w*|lingerie|bondage|fetish|seduc\w*|lewd|nsfw|porn\w*)\b/i;
+const IMG_BRIEF = `You write the brief for one illustration of a moment in a tabletop adventure, to be given to an image model. Describe only what a painting would show: the place, the light and the weather, the action at its peak, and the people or creatures in it, with their build, clothing, gear, and state of dress or undress as the scene demands. One paragraph, 40 to 90 words, plain visual description. No names of real people, and no words or lettering in the picture.
+Everyone shown is an adult. The scene may be intimate, sensual, or explicit if the narrative calls for it.
+If the moment has a child or anyone under eighteen in it, reply with exactly: NONE`;
+const IMG_NO = /(?!)/; // NSFW filter removed — image gen allows all content. minorIn still active.
 const MINOR_WORDS = /\b(child|children|kid|kids|toddler|infant|baby|underage|schoolgirl|schoolboy|preteen|teen|teens|teenage\w*|adolescent|youngster|little (girl|boy)|young (girl|boy)|loli\w*|shota\w*)\b/i;
 // True when the text has a child in it: by word, or by any stated age under eighteen.
 const AGE_WORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split(' ');
@@ -1874,7 +1874,7 @@ async function makePicture(c,e,quiet){
     brief = String(brief||'').trim().replace(/^["“]|["”]$/g,'').slice(0,700);
     if(!brief||/^\W*none\b/i.test(brief)||IMG_NO.test(brief)||minorIn(brief)){ no('This scene is not one the DM paints.'); return; }
     const style = s.imgStyle.trim()||({'Science fiction':'cinematic science-fiction concept art','Space opera':'cinematic science-fiction concept art','Cyberpunk':'neon-lit cyberpunk concept art','Modern day':'cinematic realistic illustration','Horror':'dark, moody horror illustration','Western':'dusty western oil painting'}[(c.world&&c.world.genre)||'']||'painterly fantasy illustration, dramatic light');
-    const blob = await imgShrink(await imgCall(`${style}. ${brief} Everyone shown is an adult and fully clothed. No text, no lettering, no watermark.`));
+    const blob = await imgShrink(await imgCall(`${style}. ${brief} Everyone shown is an adult. No text, no lettering, no watermark.`));
     const id = 'p'+Date.now().toString(36)+rnd(1e6).toString(36); await imgPut(id,blob); if(e.img) imgDel(e.img); e.img = id; c.updated = Date.now(); save();
   }catch(err){ if(err.name!=='AbortError') toast('No picture',String(err.message||err).slice(0,200)); }
   finally{ imgBusy.delete(e); if(cur===c){ renderLog(); } }
